@@ -158,7 +158,7 @@ function activate(context) {
         return;
       }
       try {
-        sendAggregatedData(panel, logPath, { weekOffsetDays: 0, monthOffsetMonths: 0 });
+        sendAggregatedData(panel, logPath, { dayOffsetDays: 0, weekOffsetDays: 0, monthOffsetMonths: 0 });
       } catch (e) {
         panel.webview.postMessage({ type: 'error', message: String(e) });
       }
@@ -200,13 +200,16 @@ function activate(context) {
       }
       if (!msg || msg.command !== 'range') return;
       
-      // msg: { command: 'range', range: 'week'|'month', offset: number }
-      if (msg.range === 'week') {
+      // msg: { command: 'range', range: 'day'|'week'|'month', offset: number }
+      if (msg.range === 'day') {
         const offset = msg.offset || 0;
-        sendAggregatedData(panel, logPath, { weekOffsetDays: offset * 7, monthOffsetMonths: 0 });
+        sendAggregatedData(panel, logPath, { dayOffsetDays: offset, weekOffsetDays: 0, monthOffsetMonths: 0 });
+      } else if (msg.range === 'week') {
+        const offset = msg.offset || 0;
+        sendAggregatedData(panel, logPath, { dayOffsetDays: 0, weekOffsetDays: offset * 7, monthOffsetMonths: 0 });
       } else if (msg.range === 'month') {
         const offset = msg.offset || 0;
-        sendAggregatedData(panel, logPath, { weekOffsetDays: 0, monthOffsetMonths: offset });
+        sendAggregatedData(panel, logPath, { dayOffsetDays: 0, weekOffsetDays: 0, monthOffsetMonths: offset });
       }
     });
   });
@@ -272,15 +275,28 @@ function getWebviewContent(webview) {
       background: var(--vscode-panel-background, #252526);
       border-radius: 8px;
       padding: 1.5rem;
+      padding-bottom: 1rem;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-      min-height: 300px;
+      position: relative;
     }
     .chart-container.chart-canvas {
-      height: 300px;
+      height: 390px;
     }
     .chart-container.heatmap {
       height: auto;
       min-height: auto;
+      padding-bottom: 1.5rem;
+    }
+    .chart-wrapper {
+      width: 100%;
+      height: 285px;
+      position: relative;
+      overflow: hidden;
+    }
+    .chart-container canvas {
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
     }
     /* 月度热力图网格 */
     .month-heatmap {
@@ -324,38 +340,54 @@ function getWebviewContent(webview) {
     }
     .chart-title {
       font-size: 1.2rem;
-      margin-bottom: 1rem;
+      margin-bottom: 0.75rem;
       padding-bottom: 0.5rem;
       border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
       color: var(--vscode-panelTitle-activeForeground, #e7e7e7);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
     }
     .chart-controls {
       display: flex;
-      gap: 6px;
+      gap: 8px;
+      margin-bottom: 1.25rem;
+      margin-top: 0.5rem;
+      justify-content: flex-start;
     }
     .chart-controls button {
       background: var(--vscode-button-background, #0e639c);
       color: var(--vscode-button-foreground, #ffffff);
       border: none;
-      padding: 4px 10px;
+      padding: 6px 14px;
       border-radius: 4px;
       font-size: 0.85rem;
       cursor: pointer;
-      transition: background 0.2s;
+      transition: all 0.2s;
+      font-weight: 500;
     }
     .chart-controls button:hover {
       background: var(--vscode-button-hoverBackground, #1177bb);
+      transform: translateY(-1px);
     }
     .chart-controls button:active {
       background: var(--vscode-button-hoverBackground, #0d5a91);
+      transform: translateY(0);
+    }
+    @media (max-width: 1024px) {
+      .chart-container { padding: 1.25rem; }
     }
     @media (max-width: 768px) {
       body { padding: 12px; }
-      .chart-container { padding: 1rem; height: 250px; }
-      .chart-title { flex-direction: column; align-items: flex-start; gap: 8px; }
+      .chart-container { padding: 1rem; }
+      .chart-container.chart-canvas { height: 350px; }
+      .chart-wrapper { height: 240px; }
+      .chart-controls { flex-wrap: wrap; gap: 6px; }
+      .chart-controls button { padding: 5px 12px; font-size: 0.8rem; }
+    }
+    @media (max-width: 500px) {
+      body { padding: 8px; }
+      .chart-container { padding: 0.75rem; }
+      .chart-container.chart-canvas { height: 320px; }
+      .chart-wrapper { height: 220px; }
+      .chart-title { font-size: 1rem; }
     }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -368,30 +400,33 @@ function getWebviewContent(webview) {
 
   <div class="charts-container">
     <div class="chart-container chart-canvas">
-      <div class="chart-title">
-        <span>今日每小时写作量</span>
+      <div class="chart-title" id="todayChartTitle">每小时写作量</div>
+      <div class="chart-controls">
+        <button id="dayPrevBtn">上一天</button>
+        <button id="dayResetBtn">恢复当前</button>
+        <button id="dayNextBtn">下一天</button>
       </div>
-      <canvas id="todayChart"></canvas>
+      <div class="chart-wrapper">
+        <canvas id="todayChart"></canvas>
+      </div>
     </div>
     <div class="chart-container chart-canvas">
-      <div class="chart-title">
-        <span>每日写作量</span>
-        <div class="chart-controls">
-          <button id="weekPrevBtn">上一周</button>
-          <button id="weekResetBtn">恢复当前</button>
-          <button id="weekNextBtn">下一周</button>
-        </div>
+      <div class="chart-title">每日写作量</div>
+      <div class="chart-controls">
+        <button id="weekPrevBtn">上一周</button>
+        <button id="weekResetBtn">恢复当前</button>
+        <button id="weekNextBtn">下一周</button>
       </div>
-      <canvas id="weekChart"></canvas>
+      <div class="chart-wrapper">
+        <canvas id="weekChart"></canvas>
+      </div>
     </div>
     <div class="chart-container heatmap">
-      <div class="chart-title">
-        <span>月写作热力图</span>
-        <div class="chart-controls">
-          <button id="monthPrevBtn">上一月</button>
-          <button id="monthResetBtn">恢复当前</button>
-          <button id="monthNextBtn">下一月</button>
-        </div>
+      <div class="chart-title">月写作热力图</div>
+      <div class="chart-controls">
+        <button id="monthPrevBtn">上一月</button>
+        <button id="monthResetBtn">恢复当前</button>
+        <button id="monthNextBtn">下一月</button>
       </div>
       <div id="weekdayRow" class="weekday-row" aria-hidden="true"></div>
       <div id="monthHeatmap" class="month-heatmap" aria-label="月写作热力图"></div>
@@ -401,6 +436,7 @@ function getWebviewContent(webview) {
   <script>
   const vscode = acquireVsCodeApi();
   let todayChart, weekChart;
+  let dayOffset = 0;   // 日偏移量：0=今天，1=昨天，-1=明天
   let weekOffset = 0;  // 周偏移量：0=当前周，1=上一周，-1=下一周
   let monthOffset = 0; // 月偏移量：0=当前月，1=上一月，-1=下一月
 
@@ -427,7 +463,6 @@ function getWebviewContent(webview) {
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
-          aspectRatio: 2,
           plugins: {
             legend: {
               display: false
@@ -475,7 +510,10 @@ function getWebviewContent(webview) {
               },
               ticks: {
                 padding: 8,
-                color: 'rgba(255, 255, 255, 0.6)'
+                color: 'rgba(255, 255, 255, 0.6)',
+                autoSkip: true,
+                maxRotation: 45,
+                minRotation: 0
               }
             }
           }
@@ -484,16 +522,17 @@ function getWebviewContent(webview) {
     }
 
     function initCharts(){
-      const chartHeight = 250;
-      document.querySelectorAll('canvas').forEach(canvas => {
-        canvas.height = chartHeight;
-      });
-
       const tCtx = document.getElementById('todayChart').getContext('2d');
       const wCtx = document.getElementById('weekChart').getContext('2d');
 
       todayChart = new Chart(tCtx, createChartConfig('每小时', 'rgba(0, 122, 204, 0.6)'));
       weekChart = new Chart(wCtx, createChartConfig('每日', 'rgba(40, 167, 69, 0.6)'));
+      
+      // 窗口大小变化时重绘图表
+      window.addEventListener('resize', () => {
+        if (todayChart) todayChart.resize();
+        if (weekChart) weekChart.resize();
+      });
     }
 
     // 渲染月度热力图：接收 monthDaily = { labels: ['1','2',...], values: [...], info: { year, month } }
@@ -571,7 +610,11 @@ function getWebviewContent(webview) {
         const d = msg.payload || {};
         if (d.todayHourly){ 
           todayChart.data.labels = d.todayHourly.labels; 
-          todayChart.data.datasets[0].data = d.todayHourly.values; 
+          todayChart.data.datasets[0].data = d.todayHourly.values;
+          // 更新标题显示日期
+          if (d.todayHourly.date) {
+            document.getElementById('todayChartTitle').textContent = '每小时写作量 - ' + d.todayHourly.date;
+          }
           todayChart.update(); 
         }
         if (d.weekDaily){ 
@@ -595,6 +638,20 @@ function getWebviewContent(webview) {
     });
 
     initCharts();
+
+    // 日图表控件事件
+    document.getElementById('dayPrevBtn').addEventListener('click', () => {
+      dayOffset++;
+      vscode.postMessage({ command: 'range', range: 'day', offset: dayOffset });
+    });
+    document.getElementById('dayResetBtn').addEventListener('click', () => {
+      dayOffset = 0;
+      vscode.postMessage({ command: 'range', range: 'day', offset: dayOffset });
+    });
+    document.getElementById('dayNextBtn').addEventListener('click', () => {
+      dayOffset--;
+      vscode.postMessage({ command: 'range', range: 'day', offset: dayOffset });
+    });
 
     // 周图表控件事件
     document.getElementById('weekPrevBtn').addEventListener('click', () => {
@@ -693,22 +750,29 @@ function readAllLogRows(logPath) {
 }
 
 // 根据 rows 计算三个数据集（todayHourly, weekDaily, monthDaily）
+// dayOffsetDays: 0 -> 今天，1 -> 昨天，-1 -> 明天
 // weekOffsetDays: 0 -> 包含今天的最近7天；7 -> 上一周（基于今天向前偏移7天）
 // monthOffsetMonths: 0 -> 本月从1日到今天；1 -> 上一个月（整月）
 function computeDatasetsFromRows(rows, opts = {}) {
   const now = new Date();
+  const dayOffsetDays = opts.dayOffsetDays || 0;
   const weekOffsetDays = opts.weekOffsetDays || 0;
   const monthOffsetMonths = opts.monthOffsetMonths || 0;
 
-  // todayHourly (始终基于当前日期)
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate()+1);
+  // todayHourly (基于日期偏移)
+  const targetDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOffsetDays);
+  const nextDay = new Date(targetDay.getFullYear(), targetDay.getMonth(), targetDay.getDate()+1);
   const todayHourly = new Array(24).fill(0);
   for (const r of rows) {
-    if (r.time >= today && r.time < tomorrow) {
+    if (r.time >= targetDay && r.time < nextDay) {
       todayHourly[r.time.getHours()] += r.count;
     }
   }
+  // 格式化日期为 "月.日" 格式
+  const dateStr = `${targetDay.getMonth()+1}.${targetDay.getDate()}`;
+  
+  // 用于判断"今天"
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   // weekDaily: 构建以 referenceDay 作为结尾的 7 天窗口
   const refWeekDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekOffsetDays);
@@ -756,7 +820,7 @@ function computeDatasetsFromRows(rows, opts = {}) {
   const monthValues = Array.from(monthMap.values());
 
   return {
-    todayHourly: { labels: Array.from({length:24}, (_,i)=>String(i)), values: todayHourly },
+    todayHourly: { labels: Array.from({length:24}, (_,i)=>String(i)), values: todayHourly, date: dateStr },
     weekDaily: { labels: weekLabels, values: weekValues, todayIndex: todayIndex },
     monthDaily: { labels: monthLabels, values: monthValues, info: monthInfo }
   };
