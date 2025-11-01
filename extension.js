@@ -582,7 +582,7 @@ function getWebviewContent(webview) {
             const todayIdx = d.weekDaily.todayIndex;
             weekChart.data.datasets[0].borderWidth = d.weekDaily.labels.map((_, i) => i === todayIdx ? 3 : 1);
             weekChart.data.datasets[0].borderColor = d.weekDaily.labels.map((_, i) => 
-              i === todayIdx ? 'rgba(255, 159, 64, 1)' : 'rgba(40, 167, 69, 0.8)'
+              i === todayIdx ? 'rgba(255, 160, 64, 0)' : 'rgba(40, 167, 69, 0.8)'
             );
           } else {
             weekChart.data.datasets[0].borderWidth = 1;

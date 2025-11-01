@@ -7,6 +7,13 @@
     "vscode": "^1.105.1"
   },
   "main": "extension.js",
+  "activationEvents": [
+    "onCommand:noveler.showStats"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/glance02/Noveler-Log-Viewer.git"
+  },
   "contributes": {
     "commands": [
       {
