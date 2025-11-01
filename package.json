@@ -1,0 +1,36 @@
+{
+  "name": "noveler-log-viewer",
+  "displayName": "Noveler Log Viewer",
+  "publisher": "glance",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.105.1"
+  },
+  "main": "extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "noveler.showStats",
+        "title": "Noveler: Show Writing Stats"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "noveler.showStats",
+        "key": "ctrl+shift+n",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "type": "object",
+      "title": "Noveler Log Viewer",
+      "properties": {
+        "noveler.logPath": {
+          "type": "string",
+          "default": "${workspaceFolder}/.noveler/record.log",
+          "description": "日志文件的路径。支持绝对路径、相对路径（相对于工作区根）或使用 ${workspaceFolder} 占位符。例如: ${workspaceFolder}/.noveler/record.log"
+        }
+      }
+    }
+  }
+}
